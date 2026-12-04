@@ -52,10 +52,10 @@ import android.widget.ScrollView
 import android.widget.TextView
 import io.github.ccch1mneyyy.dsh_app.phone.ConfirmRequest
 import io.github.ccch1mneyyy.dsh_app.phone.Decision
-import io.github.ccch1mneyyy.dsh_app.phone.links.LinkTrampolineActivity
+import io.github.ccch1mneyyy.dsh_app.links.LinkTrampolineActivity
 import io.github.ccch1mneyyy.dsh_app.phone.HandoffCause
 import io.github.ccch1mneyyy.dsh_app.phone.HandoffResult
-import io.github.ccch1mneyyy.dsh_app.phone.notify.LiveActivity
+import io.github.ccch1mneyyy.dsh_app.notify.LiveActivity
 import io.github.ccch1mneyyy.dsh_app.phone.PhoneControl
 import io.github.ccch1mneyyy.dsh_app.phone.PhoneRegistry
 import io.github.ccch1mneyyy.dsh_app.phone.PhoneThoughts
@@ -1220,7 +1220,7 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
         holdFold(FoldClock.Hold.EDITING)
         p.params.flags = p.params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
         update(p.root, p.params)
-        p.startedEditing()
+        p.startEditing()
         p.input.post { if (editing) ime.showSoftInput(p.input, InputMethodManager.SHOW_IMPLICIT) }
     }
 
