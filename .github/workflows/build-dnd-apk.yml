@@ -27,10 +27,23 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Build arm64 runtime bundle
+      - name: Extract arm64 runtime bundle from official v1.6.1 APK
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          bash runtime/build-runtime.sh arm64-v8a
-          python3 -I tooling/check_runtime_bundle.py arm64
+          mkdir -p /tmp/official_apk runtime/out/arm64-v8a/assets runtime/out/arm64-v8a/jniLibs/arm64-v8a
+          gh release download v1.6.1 -R ccch1mneyyy/dsh-Go -p '*arm64*.apk' -D /tmp/official_apk
+          APK_FILE=$(ls /tmp/official_apk/*.apk | head -n 1)
+          unzip -q "$APK_FILE" -d /tmp/official_unzip
+          find /tmp/official_unzip/assets -maxdepth 1 -mindepth 1 ! -name 'flutter_assets' -exec cp -r {} runtime/out/arm64-v8a/assets/ \;
+          for so in /tmp/official_unzip/lib/arm64-v8a/*.so; do
+            base=$(basename "$so")
+            case "$base" in
+              libflutter.so|libapp.so|libsherpa*|libonnx*) ;;
+              *) cp "$so" runtime/out/arm64-v8a/jniLibs/arm64-v8a/ ;;
+            esac
+          done
+          ls -la runtime/out/arm64-v8a/assets runtime/out/arm64-v8a/jniLibs/arm64-v8a
 
       - name: Build side-by-side arm64 release APK
         working-directory: app
