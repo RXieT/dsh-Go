@@ -10,9 +10,9 @@ import kotlin.math.roundToInt
  * turns it on), 「屏幕边缘光效」 (the glow round the screen's edge, [EdgeBeam]; on unless turned off),
  * 「用系统灵动岛显示」 (where the phone's own island shows the task, no floating bar; on unless
  * turned off) and 「完全免打扰模式」 (never show floating ball/bar/edge glow and never pop up any
- * confirmation or handoff dialog; off unless turned on), in the overlay's own preferences file
- * (with the ball's dock and the capsule's [CapsuleSpot]). The settings page writes them through
- * `dsh/phone` (`setOverlayPrefs`); a showing overlay picks changes up at once through
+ * confirmation or handoff dialog; on by default in this build), in the overlay's own preferences
+ * file (with the ball's dock and the capsule's [CapsuleSpot]). The settings page writes them
+ * through `dsh/phone` (`setOverlayPrefs`); a showing overlay picks changes up at once through
  * [SharedPreferences.OnSharedPreferenceChangeListener].
  */
 data class OverlayPrefs(
@@ -61,8 +61,8 @@ data class OverlayPrefs(
         /** On: where the phone's own island takes the task (LiveActivity.islandShows), it is shown there instead of the floating bar. */
         const val DEFAULT_SYSTEM_ISLAND = true
 
-        /** Off: completely silent mode hides all floating overlays and suppresses all prompt/confirm dialogs. */
-        const val DEFAULT_COMPLETE_DND = false
+        /** On by default: completely silent mode hides all floating overlays and suppresses all prompt/confirm dialogs. */
+        const val DEFAULT_COMPLETE_DND = true
 
         /** Process-wide mirror of [completeDnd] for gates without a [Context]. */
         @Volatile
