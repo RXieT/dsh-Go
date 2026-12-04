@@ -17,10 +17,16 @@ import '../common/app_dialog.dart';
 import '../common/app_sheet.dart';
 import '../common/brief_notice.dart';
 import '../common/empty_view.dart';
+import '../common/fade_in.dart';
+import '../common/pressable.dart';
 import '../settings/settings_widgets.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
+import '../theme/glass.dart';
+import '../theme/motion.dart';
 import '../theme/semantic_colors.dart';
+import '../theme/shapes.dart';
+import '../theme/surfaces.dart';
 
 const _maxLength = 512;
 
@@ -247,10 +253,53 @@ class _CompanionMemoryPageState extends ConsumerState<CompanionMemoryPage> {
     return null;
   }
 
-  Future<void> _action(String action, MemoryRow row) async {
+  Future<void> _openRowActions(MemoryRow row, {required bool editable}) async {
     if (_busy) return;
+    final l10n = context.l10n;
+    final action = await showAppSheet<String>(
+      context,
+      builder: (sheet) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SheetHeader(l10n.companionMemoryActions),
+            SheetGroup(
+              children: [
+                if (editable)
+                  SettingsTile(
+                    icon: AppIcons.edit,
+                    tint: 0,
+                    title: l10n.companionMemoryEdit,
+                    onTap: () => Navigator.pop(sheet, 'edit'),
+                  ),
+                SettingsTile(
+                  icon: AppIcons.delete,
+                  danger: true,
+                  title: l10n.companionMemoryForget,
+                  onTap: () => Navigator.pop(sheet, 'forget'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
     if (action == 'edit') return _edit(row);
     if (action == 'forget') return _delete(row);
+  }
+
+  ({IconData icon, int tint, String tag}) _metaOf(L10n l10n, MemoryRow row, String? noticeSource) {
+    if (noticeSource != null) return (icon: AppIcons.mail, tint: 2, tag: noticeSource);
+    return switch (row['layer']) {
+      'diary' => (icon: AppIcons.calendar, tint: 4, tag: '${l10n.companionMemoryDiary} · ${row['local_day']}'),
+      'impression' => (icon: AppIcons.postLike, tint: 5, tag: l10n.companionMemoryImpression),
+      _ when row['collection'] == 'person' => (icon: AppIcons.profile, tint: 1, tag: l10n.companionMemoryPerson),
+      _ => (icon: AppIcons.bookmark, tint: 0, tag: l10n.companionMemoryCard),
+    };
   }
 
   @override
@@ -262,52 +311,43 @@ class _CompanionMemoryPageState extends ConsumerState<CompanionMemoryPage> {
     final cards = fromNotices ? notices : widget.memory.store.memoryPageCards(characterId: widget.characterId);
     final Widget list = cards.isEmpty
         ? EmptyView(
+            key: const ValueKey('empty'),
             icon: AppIcons.bookmark,
             title: l10n.companionMemoryEmpty,
             message: l10n.companionMemoryEmptyHint,
             onAction: _busy ? null : _edit,
             actionLabel: l10n.companionMemoryAdd,
           )
-        : SheetGroup(
-            margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            children: [
-              for (final row in cards)
-                if (_noticeSource(row) case final source?)
-                  // What she saw in a notification is hers to forget, not to rewrite.
-                  SettingsTile(
-                    icon: AppIcons.mail,
-                    tinted: false,
-                    title: row['text']! as String,
-                    subtitle: source,
-                    trailing: PopupMenuButton<String>(
-                      enabled: !_busy,
-                      tooltip: l10n.companionMemoryActions,
-                      onSelected: (action) => unawaited(_action(action, row)),
-                      itemBuilder: (_) => [PopupMenuItem(value: 'forget', child: Text(l10n.companionMemoryForget))],
-                    ),
-                  )
-                else
-                  SettingsTile(
-                    icon: AppIcons.bookmark,
-                    tinted: false,
-                    title: row['text']! as String,
-                    subtitle: switch (row['layer']) {
-                      'diary' => '${l10n.companionMemoryDiary} · ${row['local_day']}',
-                      'impression' => l10n.companionMemoryImpression,
-                      _ => row['collection'] == 'person' ? l10n.companionMemoryPerson : l10n.companionMemoryCard,
+        : Padding(
+            key: ValueKey('cards-$fromNotices'),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, row) in cards.indexed) ...[
+                  if (index > 0) const SizedBox(height: 10),
+                  Builder(
+                    builder: (context) {
+                      final source = _noticeSource(row);
+                      final editable = source == null;
+                      final meta = _metaOf(l10n, row, source);
+                      return FadeSlideIn(
+                        index: index,
+                        child: _MemoryCard(
+                          text: row['text']! as String,
+                          tag: meta.tag,
+                          icon: meta.icon,
+                          tint: meta.tint,
+                          actionsTooltip: l10n.companionMemoryActions,
+                          onTap: _busy || !editable ? null : () => _edit(row),
+                          onActions: _busy ? null : () => unawaited(_openRowActions(row, editable: editable)),
+                        ),
+                      );
                     },
-                    onTap: _busy ? null : () => _edit(row),
-                    trailing: PopupMenuButton<String>(
-                      enabled: !_busy,
-                      tooltip: l10n.companionMemoryActions,
-                      onSelected: (action) => unawaited(_action(action, row)),
-                      itemBuilder: (_) => [
-                        PopupMenuItem(value: 'edit', child: Text(l10n.companionMemoryEdit)),
-                        PopupMenuItem(value: 'forget', child: Text(l10n.companionMemoryForget)),
-                      ],
-                    ),
                   ),
-            ],
+                ],
+              ],
+            ),
           );
     final status = switch (_paused) {
       'phone_key_required' => l10n.companionMemoryPausedKey,
@@ -320,7 +360,7 @@ class _CompanionMemoryPageState extends ConsumerState<CompanionMemoryPage> {
         ? SheetGroup(
             margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
             children: [
-              SettingsTile(icon: AppIcons.info, tinted: false, title: l10n.companionMemoryPaused, subtitle: status),
+              SettingsTile(icon: AppIcons.info, tint: 6, title: l10n.companionMemoryPaused, subtitle: status),
             ],
           )
         : const {CompanionMemoryWork.waiting, CompanionMemoryWork.configuration}.contains(widget.memory.lastMaintenanceWork)
@@ -332,16 +372,22 @@ class _CompanionMemoryPageState extends ConsumerState<CompanionMemoryPage> {
             ),
           )
         : null;
+    final Widget animatedList = AnimatedSwitcher(
+      duration: AppMotion.of(context, AppMotion.standard),
+      switchInCurve: AppMotion.enter,
+      switchOutCurve: AppMotion.exit,
+      child: list,
+    );
     final Widget body = notices.isEmpty && banner == null
-        ? list
+        ? animatedList
         : notices.isEmpty
-        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [banner!, list])
+        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [banner!, animatedList])
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ?banner,
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
                 child: SegmentedPill<bool>(
                   key: const ValueKey('memory-filter'),
                   segments: [
@@ -353,13 +399,13 @@ class _CompanionMemoryPageState extends ConsumerState<CompanionMemoryPage> {
                   expand: true,
                 ),
               ),
-              list,
+              animatedList,
               if (fromNotices)
                 SheetGroup(
                   margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                   children: [
                     SettingsTile(
-                      tinted: false,
+                      icon: AppIcons.delete,
                       danger: true,
                       title: l10n.companionMemoryNoticesClear,
                       onTap: _busy ? null : () => unawaited(_clearNotices()),
@@ -378,6 +424,103 @@ class _CompanionMemoryPageState extends ConsumerState<CompanionMemoryPage> {
         IconButton(tooltip: l10n.companionMemoryAdd, icon: const Icon(AppIcons.add), onPressed: _busy ? null : _edit),
       ],
       slivers: [SliverToBoxAdapter(child: body)],
+    );
+  }
+}
+
+class _MemoryCard extends StatelessWidget {
+  const _MemoryCard({
+    required this.text,
+    required this.tag,
+    required this.icon,
+    required this.tint,
+    required this.actionsTooltip,
+    this.onTap,
+    this.onActions,
+  });
+
+  final String text;
+  final String tag;
+  final IconData icon;
+  final int tint;
+  final String actionsTooltip;
+  final VoidCallback? onTap;
+  final VoidCallback? onActions;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = DshColors.of(context);
+    final bg = colors.identity[tint % colors.identity.length];
+    final fg = colors.onIdentity[tint % colors.onIdentity.length];
+
+    return GlassSurface(
+      tier: GlassTier.card,
+      borderRadius: AppShape.radiusLg,
+      onTap: onTap,
+      onLongPress: onActions,
+      padding: const EdgeInsets.fromLTRB(14, 13, 10, 13),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+              child: Icon(icon, size: 17, color: fg),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  text,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 14.5,
+                    height: 1.5,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                  decoration: ShapeDecoration(
+                    color: bg.withValues(alpha: 0.72),
+                    shape: const StadiumBorder(),
+                  ),
+                  child: Text(
+                    tag,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: fg,
+                      fontWeight: FontWeight.w500,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 4),
+          Pressable(
+            onTap: onActions,
+            enabled: onActions != null,
+            semanticLabel: actionsTooltip,
+            child: SizedBox(
+              width: 34,
+              height: 34,
+              child: Icon(AppIcons.more, size: 18, color: colors.textTertiary),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
