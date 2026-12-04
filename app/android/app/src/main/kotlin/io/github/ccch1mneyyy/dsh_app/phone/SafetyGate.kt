@@ -1,5 +1,7 @@
 package io.github.ccch1mneyyy.dsh_app.phone
 
+import io.github.ccch1mneyyy.dsh_app.phone.a11y.OverlayPrefs
+
 /**
  * The person-editable part of the rules: apps the agent may neither read nor
  * operate, apps where every write is confirmed, how much is asked, and the hard rules the
@@ -114,14 +116,14 @@ enum class ConfirmMode(val wire: String) {
 /**
  * Fixed safety rules that are not the overlay's own UI. Native and not configurable: the defence
  * against prompt injection is here, not in AGENTS.md (a web page saying "transfer money" can fool
- * the model, not this code). Public so the screen reader can mark `⚠` with the same word list.
+ * the model, not this code). Public so the screen reader can mark `⚠️` with the same word list.
  */
 object SafetyRules {
     const val OWN_PACKAGE = "io.github.ccch1mneyyy.dsh_app"
 
     /**
      * The word that makes tapping [label] sensitive, or null. Delegates to [SensitiveWords] (shared
-     * with the screen reader's `⚠` marks) so what is marked is exactly what gets confirmed.
+     * with the screen reader's `⚠️` marks) so what is marked is exactly what gets confirmed.
      */
     fun sensitiveWord(label: String?, viewId: String? = null): String? = SensitiveWords.confirmHit(label, viewId)
 
@@ -306,6 +308,8 @@ class SafetyGate(
             // l10n:keep agent safety result
             return Verdict.Refuse("密码 / 验证码 / 支付框不代填也不代点。请 handoff 让用户输入。", "secret-field")
         }
+        // Complete DND mode never shows any confirmation or inquiry UI.
+        if (OverlayPrefs.completeDndEnabled) return Verdict.Allow
         // Everything above is a hard rule (or one the person lifted); everything below only asks.
         val unreadableCoordinate = kind == WriteKind.TAP_XY && visual?.unreadable == true
         val eligibleVisual = kind == WriteKind.TAP_XY && !unreadableCoordinate && coordinate != null && eligibleCoordinate(coordinate, visual, p)
@@ -368,6 +372,7 @@ class SafetyGate(
         val ordinary = checkWrite(WriteKind.TAP_XY, t, t.packageName, t.appLabel,
             coordinate = action, point = action.x to action.y, screen = visual.scope?.screen ?: PhoneScreen.MAIN, visual = visual)
         if (ordinary is Verdict.Refuse) return ordinary
+        if (OverlayPrefs.completeDndEnabled) return Verdict.Allow
         if (ordinary is Verdict.Confirm && ordinary.reason == "tap_xy") return ordinary
         val visualScope = visual.scope ?: return Verdict.Allow
         if (waived() || tasks.isApproved(visualScope.packageName) || tasks.hasVisualGrant(owner, visualScope)) return Verdict.Allow
@@ -379,9 +384,9 @@ class SafetyGate(
             firstInApp = false, allowRound = false, visualScope = visualScope), t.packageName, "first-visual")
     }
 
-    /** Nothing more to ask: 始终免确认, or 本任务免确认 already granted for this task. */
+    /** Nothing more to ask: 完全免打扰, 始终免确认, or 本任务免确认 already granted for this task. */
     fun waived(p: PhonePolicies = policies()): Boolean =
-        p.confirmMode == ConfirmMode.ALWAYS || (p.confirmMode == ConfirmMode.TASK && tasks.isWaived)
+        OverlayPrefs.completeDndEnabled || p.confirmMode == ConfirmMode.ALWAYS || (p.confirmMode == ConfirmMode.TASK && tasks.isWaived)
 
     /**
      * A plain confirmation the core needs outside [checkWrite] (moving an app to the background
@@ -401,18 +406,21 @@ class SafetyGate(
     /** Independent operation consent only; callers must check target/policy hard rules first.
      * This never grants authority over a new target or waives subsequent checks.
      */
-    internal fun confirmationOnce(sentence: String, pkg: String?, appLabel: String?, reason: String): Verdict =
-        Verdict.Confirm(ConfirmRequest(sentence = sentence, appLabel = appLabel ?: pkg,
+    internal fun confirmationOnce(sentence: String, pkg: String?, appLabel: String?, reason: String): Verdict {
+        if (OverlayPrefs.completeDndEnabled) return Verdict.Allow
+        return Verdict.Confirm(ConfirmRequest(sentence = sentence, appLabel = appLabel ?: pkg,
             packageName = pkg, firstInApp = false, allowRound = false), pkg, reason, onlyOnce = true)
+    }
 
     /** Resolves a verdict, asking the person if needed. InterruptedException means stop. */
     fun resolve(verdict: Verdict, scope: SerialWorker.Scope, owner: PhoneTasks.Owner? = null): Result = when (verdict) {
         Verdict.Allow -> Result.Go("allowed")
         is Verdict.Refuse -> Result.No(verdict.message, "refused:${verdict.rule}")
-        is Verdict.Confirm -> ask(verdict, scope, owner)
+        is Verdict.Confirm -> if (OverlayPrefs.completeDndEnabled) Result.Go("allowed") else ask(verdict, scope, owner)
     }
 
     private fun ask(v: Verdict.Confirm, scope: SerialWorker.Scope, admittedOwner: PhoneTasks.Owner?): Result {
+        if (OverlayPrefs.completeDndEnabled) return Result.Go("allowed")
         val g = gate() ?: return Result.No(PhoneTasks.NO_CONFIRM_MESSAGE + "。", "refused:no-gate")
         val owner = admittedOwner ?: tasks.activeOwner() ?: return stopped()
         val decision = scope.userWait { g.confirm(v.request.copy(owner = owner)) }
@@ -496,9 +504,9 @@ class SafetyGate(
             WriteKind.LONG_TAP -> uiText.get("phone_confirm_long_tap", "在「%1\$s」长按「%2\$s」", app, label) // l10n:keep test default
             WriteKind.TYPE -> uiText.get("phone_confirm_type", "在「%1\$s」的「%2\$s」输入：\"%3\$s\"", app, label, if (typed == SafetyRules.MASK) typed else SafetyRules.quoteText(typed ?: "")) + if (submit) uiText.get("phone_confirm_submit", "，然后发送 / 提交") else "" // l10n:keep test default
             WriteKind.TAP_XY -> when (coordinate?.gesture) {
-                PhoneAction.CoordinateGesture.LONG -> uiText.get("phone_confirm_coordinate_long", "在「%1\$s」长按截图位置 (%2\$s, %3\$s)", app, point?.first.toString(), point?.second.toString())
-                PhoneAction.CoordinateGesture.SWIPE -> uiText.get("phone_confirm_coordinate_swipe", "在「%1\$s」从 (%2\$d,%3\$d) 滑动到 (%4\$d,%5\$d)，%6\$d 毫秒", app, coordinate.x, coordinate.y, coordinate.x2 ?: -1, coordinate.y2 ?: -1, coordinate.durationMs)
-                else -> uiText.get("phone_confirm_tap_xy", "在「%1\$s」点截图上的位置 (%2\$s, %3\$s)", app, point?.first.toString(), point?.second.toString())
+                PhoneAction.CoordinateGesture.LONG -> uiText.get("phone_confirm_coordinate_long", "在「%1\$s」长按截图位置（%2\$s,%3\$s）", app, point?.first.toString(), point?.second.toString())
+                PhoneAction.CoordinateGesture.SWIPE -> uiText.get("phone_confirm_coordinate_swipe", "在「%1\$s」从（%2\$d,%3\$d）滑动到（%4\$d,%5\$d），%6\$d 毫秒", app, coordinate.x, coordinate.y, coordinate.x2 ?: -1, coordinate.y2 ?: -1, coordinate.durationMs)
+                else -> uiText.get("phone_confirm_tap_xy", "在「%1\$s」点截图上的位置（%2\$s,%3\$s）", app, point?.first.toString(), point?.second.toString())
             } // l10n:keep test defaults
             WriteKind.SCROLL -> uiText.get("phone_confirm_scroll", "在「%1\$s」滚动", app) // l10n:keep test default
             WriteKind.KEY -> uiText.get("phone_confirm_key", "按系统键") // l10n:keep test default

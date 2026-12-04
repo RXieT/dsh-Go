@@ -26,6 +26,7 @@ import android.widget.TextView
 import io.github.ccch1mneyyy.dsh_app.R
 import io.github.ccch1mneyyy.dsh_app.i18n.AppStrings
 import io.github.ccch1mneyyy.dsh_app.phone.a11y.InjectGuard
+import io.github.ccch1mneyyy.dsh_app.phone.a11y.OverlayPrefs
 
 /** Fixed application chrome; request text is never parsed as markup, links or actions. */
 internal object PhonePromptUi {
@@ -126,6 +127,7 @@ internal object PhonePromptUi {
     }
 
     fun showDialog(activity: Activity, p: PromptPresentation): (() -> Unit)? {
+        if (OverlayPrefs.completeDndEnabled) return null
         if (!p.live || activity.isFinishing || activity.isDestroyed || !AppVisibility.isResumed(activity)) return null
         val dialog = Dialog(activity)
         return try {
