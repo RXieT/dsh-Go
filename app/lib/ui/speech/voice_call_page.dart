@@ -212,12 +212,15 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage> with WidgetsBindi
         // Asked again after the settings: her voice may have begun meanwhile.
         if ((await callSettings.ready()).cue && _call.cueStill) await playThinkingCue(audio);
       },
+      keepInBackground: () async => (await callSettings.ready()).background,
+      callTitle: widget.title,
     )..addListener(_changed);
     // Changed in 通话设置 (or anywhere) during the call: from the next sentence on.
     ref.listenManual(speechVoiceSettingsProvider, (_, _) => unawaited(_settleVoice()));
     ref.listenManual(voiceSettingsProvider, (_, _) => unawaited(_call.refreshRecognizer()));
     ref.listenManual(cloudAsrProvider, (_, _) => unawaited(_call.refreshRecognizer()));
     ref.listenManual(callSettingsProvider.select((s) => s.pause), (_, pause) => _call.setPause(pause));
+    ref.listenManual(callSettingsProvider.select((s) => s.background), (_, on) => unawaited(_call.setBackground(on)));
     // Felt only: the call's sounds are the microphone's own, as it opens and closes (_arrived).
     Feel.haptic(Haptic.press);
     _enter.forward();
@@ -385,7 +388,11 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage> with WidgetsBindi
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) _call.backgrounded();
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      _call.backgrounded();
+    } else if (state == AppLifecycleState.resumed) {
+      _call.resumed();
+    }
   }
 
   @override

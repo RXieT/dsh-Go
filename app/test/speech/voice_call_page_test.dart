@@ -491,6 +491,40 @@ void main() {
     expect(again.read(callSettingsProvider).backdrop, CallBackdrop.image);
     expect(again.read(callSettingsProvider).image, '/x/backdrop-1.jpg');
   });
+
+  testWidgets('background call defaults on, survives app pause, and honors in-call switch', (tester) async {
+    final (audio, _) = await pumpCall(tester);
+    expect(audio.calls, contains('callStart:background=true'));
+    expect(audio.calls, contains('callStart:title=周末去哪儿玩'));
+
+    // App paused with background call on: stays alive and listening.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('在听'), findsOneWidget);
+    expect(find.byType(VoiceCallPage), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+
+    // Turning off 后台保持通话 in the call settings sheet drops background keepalive.
+    await tester.tap(find.byKey(const ValueKey('call-backdrop')));
+    await tester.pump(const Duration(milliseconds: 600));
+    final toggle = find.byKey(const ValueKey('call-background'));
+    await tester.ensureVisible(toggle);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(toggle);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+    expect(audio.calls, contains('callBackground:false'));
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('切到后台时通话会结束'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.byType(VoiceCallPage), findsNothing);
+  });
 }
 
 /// Her voice's settings, read only once [_gate] opens.

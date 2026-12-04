@@ -98,7 +98,8 @@ export function systemTtsFixture(options = {}) {
       require(name) {
         if (name === '@ohos/flutter_ohos') return { MethodChannel, FlutterAbility };
         // The call owner is real, but these TTS cases must never start capture.
-        if (['@ohos.multimedia.audio', '@ohos.systemDateTime', '@ohos.window', '@ohos.abilityAccessCtrl'].includes(name)) {
+        if (['@ohos.multimedia.audio', '@ohos.systemDateTime', '@ohos.window', '@ohos.abilityAccessCtrl',
+          '@ohos.app.ability.wantAgent', '@ohos.resourceschedule.backgroundTaskManager'].includes(name)) {
           return { default: {} };
         }
         if (name === './OhosPcmStream') return { OhosPcmStream: Backend };

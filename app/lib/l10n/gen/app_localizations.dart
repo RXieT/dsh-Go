@@ -39360,6 +39360,18 @@ abstract class L10n {
   /// **'回答一时没出声时，轻响一声表示还在想'**
   String get speechCallCueHint;
 
+  /// No description provided for @speechCallBackground.
+  ///
+  /// In zh, this message translates to:
+  /// **'后台保持通话'**
+  String get speechCallBackground;
+
+  /// No description provided for @speechCallBackgroundHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'切到其他应用或锁屏时继续通话；关闭后切到后台即结束'**
+  String get speechCallBackgroundHint;
+
   /// No description provided for @speechLiveSection.
   ///
   /// In zh, this message translates to:

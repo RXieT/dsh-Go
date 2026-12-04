@@ -7,6 +7,16 @@ export class OhosSpeechPlayback {
   private static owner: SpeechPlaybackOwner | null = null;
   private static requested: SpeechPlaybackOwner | null = null;
   private static closing: Promise<void> | null = null;
+  private static backgroundCalls: WeakSet<object> = new WeakSet<object>();
+
+  static setBackgroundCall(ability: object, active: boolean): void {
+    if (active) OhosSpeechPlayback.backgroundCalls.add(ability);
+    else OhosSpeechPlayback.backgroundCalls.delete(ability);
+  }
+
+  static hasBackgroundCall(ability: object): boolean {
+    return OhosSpeechPlayback.backgroundCalls.has(ability);
+  }
 
   static async claim(next: SpeechPlaybackOwner): Promise<boolean> {
     OhosSpeechPlayback.requested = next;

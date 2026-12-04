@@ -107,8 +107,8 @@ export default class EntryAbility extends FlutterAbility {
     PictureShortcutPlugin.onBackground(this);
     this.keyboardLog.setForeground(false);
     this.keyboardLog.detach();
-    SpeechPlugin.onBackground(this);
-    CompanionVoicePlugin.onBackground(this);
+    SpeechPlugin.onDestroy(this);
+    CompanionVoicePlugin.onDestroy(this);
     StreamingAsrPlugin.onBackground(this);
     PastePlugin.onBackground(this);
     RuntimeController.onDestroy(this);

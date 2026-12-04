@@ -58,6 +58,11 @@ export default class CompanionVoicePlugin implements FlutterPlugin, AbilityAware
   static onBackground(ability: UIAbility): void {
     CompanionVoicePlugin.foreground.delete(ability);
     const plugin: CompanionVoicePlugin | null = CompanionVoicePlugin.current;
+    if (plugin?.ability?.getAbility() === ability && !OhosSpeechPlayback.hasBackgroundCall(ability)) plugin.retire();
+  }
+  static onDestroy(ability: UIAbility): void {
+    CompanionVoicePlugin.foreground.delete(ability);
+    const plugin: CompanionVoicePlugin | null = CompanionVoicePlugin.current;
     if (plugin?.ability?.getAbility() === ability) plugin.retire();
   }
 
@@ -95,8 +100,9 @@ export default class CompanionVoicePlugin implements FlutterPlugin, AbilityAware
   onDetachedFromAbility(): void { this.retire(); this.ability = null; }
 
   private onScreen(): boolean {
-    return CompanionVoicePlugin.current === this && this.ability !== null &&
-      CompanionVoicePlugin.foreground.has(this.ability.getAbility());
+    const ability: UIAbility | undefined = this.ability?.getAbility();
+    return CompanionVoicePlugin.current === this && ability !== undefined &&
+      (CompanionVoicePlugin.foreground.has(ability) || OhosSpeechPlayback.hasBackgroundCall(ability));
   }
   private emit(type: string, request: TtsRequest): void {
     const methods: MethodChannel = request.methods;
